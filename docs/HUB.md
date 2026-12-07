@@ -5,8 +5,8 @@ The ESP32 passes the OCU through until the laptop sends, and gives the radio bac
 the operator touches a control (`# OCU OVERRIDE`), which cancels whatever the laptop was running.
 
 ```
-python cli.py lcd COM6 --baud 115200 --drive    the hub: one robot, keys, routines, recording
-python cli.py fleet                             the fleet hub: every robot in fleet.json
+python cli.py lcd --drive                       the hub: one robot (found over Bluetooth; click if several)
+python cli.py fleet                             the fleet hub: every robot paired over Bluetooth
 ```
 
 Keep the robot on blocks with the arm clear whenever the laptop sends.
@@ -66,21 +66,23 @@ The LCD window with controls under it:
 ## The fleet hub: several robots at once
 
 ```
-python cli.py fleet                     # robots from fleet.json
-python cli.py fleet my_fleet.json --yes
+python cli.py fleet                     # every robot paired over Bluetooth, found by itself
+python cli.py fleet fleet.json          # the robots a file names
+python cli.py fleet fleet_sim.json      # three simulated robots, no hardware
 ```
 
-Each robot has its own OCU, paired with it by radio as stock, and its own ESP32 in that OCU. Each
-ESP32 is its own COM port on the laptop (USB, or Bluetooth as `OCU-<id>`: set `ROBOT_ID` in
-`esp32/ocu_passthrough/ocu_passthrough.ino` before flashing each board). `fleet.json` names them:
+Each robot has its own OCU, paired with it by radio as stock, and its own ESP32 in that OCU. Each ESP32
+is named `OCU-<id>` over Bluetooth (`ROBOT_ID` in `esp32/ocu_passthrough/ocu_passthrough.ino`, set before
+flashing). Pair each one once in Windows Bluetooth settings. With no file, `fleet` looks up every paired
+device named `OCU-<id>` and its COM port (Windows records both; nothing is opened to find them), connects
+to each, and skips any it can't reach, e.g. one whose OCU is off. The window has one panel per robot it
+reached. It finds robots when it starts: to pick up one switched on later, close it and run it again.
+
+A file names the robots instead: robot id -> COM port, or `"sim"` for a simulated robot (`link/sim.py`):
 
 ```json
-{ "1387": "COM6", "2445": "sim", "1365": "sim" }
+{ "1387": "COM7", "2445": "sim", "1365": "sim" }
 ```
-
-`"sim"` is a simulated robot (`link/sim.py`), so the fleet runs with one robot on the bench. When a
-new robot's ESP32 is flashed and linked, change its `"sim"` to its COM port. The code itself has no
-robot number in it and no limit on how many robots there are.
 
 - One panel per robot: tick box, LCD, link state (`linked`, `OCU has the radio`, `no telemetry`),
   who is in charge, and the telemetry line.

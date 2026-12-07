@@ -1,8 +1,9 @@
 """TALON Gen IV laptop controller. Every command runs through here.
 
 Robot control (through the ESP32 in each OCU):
-    lcd --drive   the hub: one robot, keys, routines, layered recording       session.py
-    fleet         every robot in fleet.json on one screen                     fleet_hub.py
+    lcd --drive   the hub: one robot, keys, routines, layered recording       hub.py
+                  (no port: the robot paired over Bluetooth, or pick one)
+    fleet         every robot paired over Bluetooth (or in a file), one screen fleet_hub.py
 
 Lab tools (how the protocol was found, and how each control was proven):
     scan          find the baud rate of an unknown serial port                tools/scan.py
@@ -12,8 +13,9 @@ Lab tools (how the protocol was found, and how each control was proven):
     decode        field-by-field decode of saved logs                         telemetry/decode.py
     send          one scripted move in radio packets, to prove a control      tools/send.py
 
-python cli.py lcd COM6 --baud 115200 --drive
+python cli.py lcd --drive
 python cli.py fleet
+python cli.py fleet fleet_sim.json
 python cli.py scan COM5 --listen 4
 python cli.py sniff COM5 --baud 38400 --gap 60
 python cli.py fields COM5
@@ -42,14 +44,17 @@ def cmd_fields(args: argparse.Namespace) -> None:
 
 
 def cmd_lcd(args: argparse.Namespace) -> None:
-    if bool(args.port) == bool(args.replay):
-        sys.exit("Give one of: a port (python cli.py lcd COM5) or --replay logs/<file>.log")
     if args.drive:
-        from session import run_hub
+        from hub import choose_robot, run_hub
         if args.replay:
             sys.exit("--drive needs a live port, not --replay")
+        if not args.port:
+            from link.port import find_robots
+            args.port = choose_robot(find_robots())
         run_hub(args)
         return
+    if bool(args.port) == bool(args.replay):
+        sys.exit("Give one of: a port (python cli.py lcd COM5) or --replay logs/<file>.log")
     from telemetry import lcd_view
     lcd_view.run(port=args.port, baud=args.baud, replay=args.replay, speed=args.speed)
 
@@ -104,14 +109,15 @@ def main() -> None:
     lcd.add_argument("--replay", help="Play back a sniff/fields log instead of the port")
     lcd.add_argument("--speed", type=float, default=1.0, help="Replay speed (default 1 = real time)")
     lcd.add_argument("--drive", action="store_true",
-                     help="The hub: control the robot from this window (ESP32 port, e.g. COM6 --baud 115200)")
+                     help="The hub: drive the robot from this window. No port: find the paired robot "
+                          "(over USB give the port and --baud 115200)")
     lcd.add_argument("--yes", action="store_true", help="With --drive: skip the safety prompt")
     lcd.set_defaults(func=cmd_lcd)
 
-    from fleet import FLEET_FILE
     from link.port import ESP32_BAUD
-    fleet = sub.add_parser("fleet", help="Every robot in fleet.json on one screen: run routines on all, or some")
-    fleet.add_argument("file", nargs="?", default=FLEET_FILE, help="Robot name -> port (default fleet.json)")
+    fleet = sub.add_parser("fleet", help="Several robots on one screen: run routines on all, or some")
+    fleet.add_argument("file", nargs="?", help="Robot name -> port, e.g. fleet.json "
+                                               "(default: every robot paired over Bluetooth)")
     fleet.add_argument("--baud", type=int, default=ESP32_BAUD, help=f"ESP32 baud rate (default {ESP32_BAUD})")
     fleet.add_argument("--yes", action="store_true", help="Skip the safety prompt")
     fleet.set_defaults(func=cmd_fleet)

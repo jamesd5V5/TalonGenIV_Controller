@@ -45,7 +45,7 @@ The robot program follows the layering of SeeByte's Neptune autonomy framework:
 
 | Layer | Here | Job |
 |---|---|---|
-| Operator interface | `session.py` (one robot), `fleet_hub.py` (many) | Windows: LCD, telemetry, keys, routines, recording |
+| Operator interface | `hub.py` (one robot), `fleet_hub.py` (many) | Windows: LCD, telemetry, keys, routines, recording |
 | Multi-vehicle tasking | `fleet.py` | Hands a routine to each selected robot; each robot still decides for itself |
 | Mission executive | `executive.py` | One behavior in charge at a time; checks what it needs; guards veto; OCU override cancels |
 | Behaviors | `behaviors/` | Decide what the robot does. Return a `Command`, never touch a port |
@@ -58,11 +58,11 @@ operator's stick wins even if the laptop program hangs.
 
 ```
 cli.py                 every command runs through here
-session.py             the hub: one robot, LCD window + the 110 ms loop (read, decide, write)
+hub.py                 the hub: one robot, LCD window + the 110 ms loop (read, decide, write)
 fleet.py               many robots: one Robot (port + RadioLink + Executive) each
 fleet_hub.py           the fleet hub: every robot on one screen, select all or some, Run / Stop
 executive.py           who is in charge of a robot, tick by tick
-fleet.json             the saved fleet: robot name -> its OCU's ESP32 port, or "sim"
+fleet.json             a saved fleet: robot name -> its OCU's ESP32 port, or "sim" (optional)
 behaviors/
   keyboard.py          every control from the keyboard, speeds, stuck-key guard (the default behavior)
   dances.py            wave, nod, salute: timed commands inside a safe arm band
@@ -80,7 +80,7 @@ link/
   packet.py            radio packets: envelope, counter, CRC, binary copies, start-up messages
   robot.py             RadioLink: one robot's radio session
   drive_lock.py        reference for the ESP32's boot drive lock
-  port.py, sim.py      an ESP32's serial port, or a simulated robot
+  port.py, sim.py      an ESP32's serial port (and finding paired robots), or a simulated robot
 esp32/ocu_passthrough/ the ESP32 firmware: pass-through, laptop takeover, operator override, drive lock
 telemetry/             reading telemetry: live field table, the LCD window, log decoder
 tools/                 lab tools: baud scan, sniffer, single-move sender
@@ -95,8 +95,8 @@ docs/                  wiring, protocol, field maps, operator guide, lab tools, 
 pip install pyserial
 python -m unittest                              # packets byte for byte, behaviors, executive, fleet: no robot
 python cli.py fleet fleet_sim.json              # the fleet hub with three simulated robots: no hardware
-python cli.py lcd COM6 --baud 115200 --drive    # the hub on a real robot (ESP32 on COM6)
-python cli.py fleet                             # every robot in fleet.json
+python cli.py lcd --drive                       # the hub on a real robot, found over Bluetooth
+python cli.py fleet                             # every robot paired over Bluetooth, found by itself
 ```
 
 Operator guide (keys, routines, recording, the fleet): [docs/HUB.md](docs/HUB.md).

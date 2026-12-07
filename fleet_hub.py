@@ -1,4 +1,7 @@
-"""The fleet hub: every robot in fleet.json on one screen (python cli.py fleet).
+"""The fleet hub: several robots on one screen.
+
+    python cli.py fleet                 every robot paired over Bluetooth (OCU-<id>), found by itself
+    python cli.py fleet fleet.json      the robots a file names (COM ports, or "sim" for simulated)
 
     one panel per robot   tick box to select it, its LCD, its link state, who is in charge of it
     All / None            select every robot, or none
@@ -7,13 +10,14 @@
     Tip                   simulated robots only: lean past the tilt limit, to watch the guard refuse
 
 The fleet hub runs routines; it does not drive by keyboard. For driving and recording one robot,
-use the single-robot hub (python cli.py lcd COM6 --baud 115200 --drive).
+use the single-robot hub (python cli.py lcd --drive).
 
 Threads: the Tk window is the main thread and never touches a robot. Its buttons go into a queue
 that the 110 ms loop reads on its next tick, so one place decides every command, as in the hub.
 """
 
 import queue
+import sys
 import threading
 import time
 from datetime import datetime
@@ -23,7 +27,7 @@ from executive import Executive
 from fleet import Fleet, Robot, load_fleet
 from functions.health import summary
 from link.frame import END_REST_FRAMES, PERIOD_S
-from link.port import SIM, open_port
+from link.port import SIM, find_robots, open_port
 from telemetry.common import LOG_DIR
 
 LCD_SCALE = 3          # a third of the single-robot hub's LCD, so several fit side by side
@@ -35,14 +39,29 @@ STATE_COLOURS = {"linked": "#7dff9a", "OCU has the radio": "#ffd27a"}
 def run_fleet(args) -> None:
     import tkinter as tk
 
-    ports = load_fleet(args.file)
+    if args.file:
+        wanted = load_fleet(args.file)
+    else:
+        wanted = find_robots()
+        if not wanted:
+            sys.exit("No paired robots found (Bluetooth devices named OCU-<id>). Pair one in Windows "
+                     "Bluetooth settings, or give a file: python cli.py fleet fleet_sim.json")
+    robots, ports = [], {}
+    for name, port in wanted.items():
+        if port != SIM:
+            print(f"Connecting to {name} on {port}...")
+        try:
+            robots.append(Robot(name, open_port(port, args.baud)))
+            ports[name] = port
+        except Exception as e:          # its OCU is off, out of range, or the port is busy
+            print(f"  {name} skipped: {e}")
+    if not robots:
+        sys.exit("No robot could be reached.")
     real = [name for name, port in ports.items() if port != SIM]
     print("Fleet: " + ", ".join(f"{name} ({port})" for name, port in ports.items()))
     if real and not args.yes:
         input(f"Robots {', '.join(real)}: on blocks, arms clear, someone at each power switch? "
               "Enter to start, Ctrl+C to quit. ")
-
-    robots = [Robot(name, open_port(port, args.baud)) for name, port in ports.items()]
     fleet = Fleet(robots, all_routines())
 
     LOG_DIR.mkdir(exist_ok=True)

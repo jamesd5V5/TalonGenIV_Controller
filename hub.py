@@ -1,6 +1,9 @@
-"""The hub: the LCD window drives one robot (python cli.py lcd COM6 --baud 115200 --drive).
+"""The hub: the LCD window drives one robot.
 
-This is the only way the laptop controls the robot. Close the window and the laptop stops
+    python cli.py lcd --drive         the robot paired over Bluetooth; a click picks one if there are several
+    python cli.py lcd COM7 --drive    the robot on this port (USB: add --baud 115200)
+
+This is the only way the laptop drives the robot by keyboard. Close the window and the laptop stops
 sending; the OCU gets the radio back.
 
     keys           every control (behaviors/keyboard.py), whenever no routine runs.
@@ -67,6 +70,32 @@ def describe(cmd: Command) -> str:
     if cmd.lights:
         parts.append("lights")
     return " ".join(parts) or "rest"
+
+
+def choose_robot(robots: dict[str, str]) -> str:
+    """The port of the robot to drive: the only one found, or the one clicked in a small window."""
+    if not robots:
+        sys.exit("No paired robots found (Bluetooth devices named OCU-<id>). Pair one in Windows "
+                 "Bluetooth settings, or give its port: python cli.py lcd COM7 --drive")
+    if len(robots) == 1:
+        (name, port), = robots.items()
+        print(f"Found robot {name} on {port}.")
+        return port
+    import tkinter as tk
+    picked = []
+    root = tk.Tk()
+    root.title("Which robot?")
+    root.configure(bg="#111")
+    tk.Label(root, text="Drive which robot?", font=("Consolas", 12, "bold"), fg="#e6e6e6",
+             bg="#111").pack(padx=20, pady=(14, 8))
+    for name, port in robots.items():
+        tk.Button(root, text=f"{name}   ({port})", font=("Consolas", 12), width=20,
+                  command=lambda p=port: (picked.append(p), root.destroy())).pack(padx=20, pady=3)
+    tk.Label(root, bg="#111").pack(pady=4)
+    root.mainloop()
+    if not picked:
+        sys.exit("No robot picked.")
+    return picked[0]
 
 
 def run_hub(args) -> None:

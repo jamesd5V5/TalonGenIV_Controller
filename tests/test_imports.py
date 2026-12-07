@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 class ImportTests(unittest.TestCase):
     def test_every_module_imports(self):
-        names = ["cli", "session", "executive", "fleet", "fleet_hub"]
+        names = ["cli", "hub", "executive", "fleet", "fleet_hub"]
         for package in ("behaviors", "functions", "link", "telemetry", "tools"):
             names += [f"{package}.{m.name}" for m in pkgutil.iter_modules([str(ROOT / package)])]
         for name in names:
