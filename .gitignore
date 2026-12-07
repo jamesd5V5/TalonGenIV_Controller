@@ -1,0 +1,21 @@
+# Local secrets / per-machine settings
+.env
+esp32/**/secrets.h
+
+# Captures from the robot and OCU (large, and they record the real hardware)
+logs/
+
+# Local lab notebook: test log, working notes, and the robot manual (DSI-900-1004-A is a
+# vendor/government technical manual and may carry distribution or export restrictions).
+files/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Editors / OS
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
