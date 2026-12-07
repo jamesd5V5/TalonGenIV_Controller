@@ -162,8 +162,7 @@ Levels are set by the OCU alone (the same with the robot on, off or linked).
 | 9 | +5 V | |
 
 Download & Key: pin 2 is an OCU output (-5.5 V), pin 3 a steady +5 V, pin 5 ground. It ignored command
-frames sent into it at 38400. Early tests read the DB9 pins mirrored, so "ground" was really pin 1, which
-is why listening on the port first dropped the link.
+frames sent into it at 38400.
 
 ## Powering the ESP32 from the OCU
 

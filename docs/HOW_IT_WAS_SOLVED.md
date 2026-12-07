@@ -102,5 +102,3 @@ behaviors and a safety override. This is the order the problems came in, and how
 - **Isolation tests:** loopback (is the adapter fine?), relay (does the laptop's output reach the radio?).
 - **Safety by design:** robot on blocks; only proven controls reach the radio; routines need live telemetry;
   tilt guard; hold limits on keys; rest frames on exit; operator override in hardware.
-- **AI-assisted development:** built with Claude Code as a pair programmer. Measurements, wiring and every
-  test on the robot were done by hand; the logs from each session went back into the next change.

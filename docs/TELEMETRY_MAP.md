@@ -13,10 +13,6 @@ which listens on the radio's telemetry line.
 | **Pin 5** (ground) | → | **Pin 5** (ground) | Must be the real pin 5, see below |
 | everything else | | not connected | Leave adapter pin 3 (TX) empty |
 
-- **Check the pin numbers on the connector face.** Early tests used mirrored numbering on the
-  OCU side (1↔5, 2↔4, 6↔9, 7↔8; 3 stays 3), so "ground" was really pin 1 (+4 V). That broke the
-  link, garbled the data and made commands lag. With the real pin 5 as ground, the link and
-  driving work normally while you listen.
 - **Don't plug a straight-through DB9 cable in.** That puts the adapter's TX on the OCU's pin 3,
   so two outputs fight and the robot link drops, even with the adapter unpowered.
 - Adapter: FTDI FT232R, shows up as **COM5**.
