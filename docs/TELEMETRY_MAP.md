@@ -35,7 +35,7 @@ Leave pin 1 and pin 9 unconnected on both ports.
 |---|---|
 | Baud | **38400**, 8N1 |
 | Rate | About **3.3 frames per second**, sent all the time while linked |
-| Frame | ASCII, 116–117 bytes, starts with `$2001`, ends with CR LF |
+| Frame | ASCII, 116–117 bytes, starts with `$2001` (`$2000` from robot 2445), ends with CR LF |
 | Field format | **Letter first, then value**: `a0` `b00000` ... `W256` |
 | Direction | Robot status coming back (telemetry), **not** the operator's commands |
 
@@ -52,7 +52,7 @@ splits frames in two. `fields` and `lcd` split on the line end instead, so they'
 
 | Field | Meaning | Units / range seen | Confidence | How we know |
 |---|---|---|---|---|
-| `$` | Frame header `2001` | Never changed | – | |
+| `$` | Frame header `2001` | `2001` on robots 1387 and 1365, `2000` on 2445; never changed on one robot | Unknown | The hub accepts `$200` and any last digit |
 | `a` | ? | Always 0 | Unknown | |
 | `b` | **Distance, total** (LCD `T:`) | 2 → 19, counts up while driving | Confirmed | Goes up with `c`; did not reset with the trip switch. Was 6 after a robot power cycle, so it may count from power-on |
 | `c` | **Distance, trip** (LCD `TM:`) | Counts up while driving | Confirmed | Dropped 3 → 0 about 1.5 s after RESET TRIP METER |

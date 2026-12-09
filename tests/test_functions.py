@@ -19,8 +19,8 @@ from link.frame import Command
 
 
 def healthy(now: float, upper: int = 80, heading: int = 90, pitch: int = 0, roll: int = 0,
-            frame: int | None = None) -> Health:
-    return Health(battery="289", heading=heading, pitch=pitch, roll=roll, lower_deg=52, upper_deg=upper,
+            frame: int | None = None, lower: int = 76) -> Health:
+    return Health(battery="289", heading=heading, pitch=pitch, roll=roll, lower_deg=lower, upper_deg=upper,
                   at=now, frames=int(now * 10) if frame is None else frame)
 
 
@@ -139,18 +139,22 @@ class ArmToTests(unittest.TestCase):
 class DanceStartTests(unittest.TestCase):
     """Dances move to their start pose first (2026-12-04: salute from i=40 hit the band floor)."""
 
-    def run_dance(self, name: str, start_i: float, rate: float = 17.0):
+    def run_dance(self, name: str, start_i: float, rate: float = 17.0, start_h: float = 76):
         dance = Dance(name)
         executive = Executive()
         self.assertTrue(executive.start(dance, 0.0))
-        i, t, frame, last, danced_low = start_i, 0.0, 0, 0.0, 999.0
-        reading = healthy(0.0, upper=int(start_i), frame=0)
-        while t < 40 and executive.behavior is not None:
+        h, i, t, frame, last, danced_low = start_h, start_i, 0.0, 0, 0.0, 999.0
+        reading = healthy(0.0, upper=int(start_i), lower=int(start_h), frame=0)
+        while t < 60 and executive.behavior is not None:
             if t - last >= 0.3:
                 frame, last = frame + 1, t
-                reading = healthy(t, upper=int(round(i)), frame=frame)
+                reading = healthy(t, upper=int(round(i)), lower=int(round(h)), frame=frame)
             cmd = executive.command(reading, t)
-            i += (cmd.k - 127) / 60 * rate * 0.11
+            dh = (127 - cmd.j) / 60 * 14.0 * 0.11      # J below 127 raises h
+            h += dh
+            i += (cmd.k - 127) / 60 * rate * 0.11 - dh  # i is relative to the lower arm
+            if dance.t0 is not None and not hasattr(dance, "h_at_start"):
+                dance.h_at_start, dance.i_at_start = h, i
             if dance.t0 is not None:
                 danced_low = min(danced_low, i)
             t += 0.11
@@ -162,6 +166,13 @@ class DanceStartTests(unittest.TestCase):
                 dance, low = self.run_dance(name, start)
                 self.assertEqual(dance.status, "done", f"{name} from i={start}: {dance.reason}")
                 self.assertGreater(low, 25, f"{name} from i={start}")
+
+    def test_the_lower_arm_goes_to_its_start_angle_too(self):
+        for start_h in (52, 105):
+            dance, _ = self.run_dance("wave", 80, start_h=start_h)
+            self.assertEqual(dance.status, "done", dance.reason)
+            self.assertLessEqual(abs(dance.h_at_start - 76), 6, f"from h={start_h}")
+            self.assertLessEqual(abs(dance.i_at_start - 80), 6, f"from h={start_h}")
 
 
 class FaceHeadingTests(unittest.TestCase):

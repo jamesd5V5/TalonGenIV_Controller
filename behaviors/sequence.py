@@ -39,6 +39,10 @@ class Sequence(Behavior):
         self.status, self.reason = "done", "finished"
         return Command()
 
+    def sync(self, gate) -> None:
+        for part in self.parts:
+            part.sync(gate)
+
     def cancel(self) -> None:
         if self.status == "running" and self.index < len(self.parts):
             self.parts[self.index].cancel()

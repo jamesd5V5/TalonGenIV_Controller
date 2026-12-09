@@ -279,7 +279,7 @@ class FoldedArmTests(unittest.TestCase):
         rig.run(8.0)
         self.assertIn("done", rig.executive.reason)
         rig = Rig(h=98, i=126)
-        rig.executive.start(Dance("wave", start_i=None), 0.0, rig.health())
+        rig.executive.start(Dance("wave", start=None), 0.0, rig.health())
         rig.run(2.0)
         self.assertIn("left 25..110", rig.executive.reason)
 

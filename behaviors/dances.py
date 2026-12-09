@@ -6,7 +6,10 @@ first step, and stops if telemetry goes stale.
 
 A timed dance only fits the band from the right start: wave raises the arm ~42 degrees first,
 so from i=40 it would hit the floor (2026-12-04: salute from i=40 stopped at i=24). So each
-dance first runs the closed-loop ArmTo to START_I, unless the arm is already within START_WINDOW.
+dance first puts the arm in START_POSE, closed loop (lower arm h, then upper arm i, as a taught
+recording does), unless both joints are already within START_WINDOW. The same pose on every robot
+makes a fleet dance look the same everywhere.
+In a fleet run the dance then holds at rest until every robot is in position (sync(), fleet.py).
 """
 
 from behaviors.base import Behavior
@@ -21,6 +24,8 @@ I_MAX = 110
 SENSOR_BAND = (0, 180)
 
 START_I = 80          # the dances' starting pose: wave dips ~45 degrees, back up to here
+START_H = 76          # lower arm: where the robots sat on 2026-12-08, mid-travel (h reads 52..109)
+START_POSE = {"h": START_H, "i": START_I}
 START_WINDOW = 10     # already this close: dance from here
 
 UP = Command(k=127 - 60)
@@ -44,15 +49,15 @@ def command_at(steps, t: float) -> Command:
 
 
 class Dance(Behavior):
-    """Timed steps. If they move the arm (J or K): the i band applies, and with start_i set the
-    arm first goes to start_i. A dance that only drives or turns ignores the arm.
-    start_i=None: start from wherever the arm is (a taught recording)."""
+    """Timed steps. If they move the arm (J or K): the i band applies, and with a start pose
+    ({"h": .., "i": ..}) the arm first goes there. A dance that only drives or turns ignores the arm.
+    start=None: start from wherever the arm is (a taught recording sets its own pose first)."""
 
-    def __init__(self, name: str, steps=None, start_i: int | None = START_I,
+    def __init__(self, name: str, steps=None, start: dict | None = START_POSE,
                  band: tuple = (I_MIN, I_MAX)):
         super().__init__()
         self.band = band
-        self.start_i = start_i
+        self.start_pose = dict(start) if start else None
         self.name = name
         self.steps = list(steps if steps is not None else DANCES[name])
         if not self.steps or any(sec <= 0 for sec, _ in self.steps):
@@ -60,36 +65,42 @@ class Dance(Behavior):
         self.duration = sum(sec for sec, _ in self.steps)
         self.needs_axes = frozenset().union(*(cmd.axes() for _, cmd in self.steps))
         self.uses_arm = bool(self.needs_axes & {"J", "K"})
-        self.needs_telemetry = frozenset({"i"}) if self.uses_arm else frozenset()
-        self.limits = {"i": band} if self.uses_arm else {}
         if not self.uses_arm:
-            self.start_i = None
+            self.start_pose = None
+        if self.start_pose:
+            self.needs_axes |= {"J" if letter == "h" else "K" for letter in self.start_pose}
+        self.needs_telemetry = frozenset({"i"} | set(self.start_pose or ())) if self.uses_arm else frozenset()
+        self.limits = {"i": band} if self.uses_arm else {}
         self.t0 = None
 
     def start(self, now: float) -> None:
         super().start(now)
         self.t0 = None
-        self.approach = None          # ArmTo to start_i, if the arm starts too far away
+        self.approach = None          # to the start pose, if the arm starts too far away
 
     def tick(self, health, now: float) -> Command:
         if self.t0 is None:
-            if not health.active(now) or (self.uses_arm and health.upper_deg is None):
+            if not health.active(now) or (self.uses_arm and not all(
+                    health.has(letter) for letter in self.needs_telemetry)):
                 self.reason = f"{self.name}: waiting for telemetry"
                 return REST
-            if (self.approach is None and self.start_i is not None
-                    and abs(health.upper_deg - self.start_i) > START_WINDOW):
-                from behaviors.arm_to import ArmTo      # arm_to imports the band from here
-                self.approach = ArmTo(self.start_i)
+            if self.approach is None and self.start_pose and self._off_pose(health):
+                from behaviors.arm_to import back_to    # arm_to imports the band from here
+                from behaviors.sequence import Sequence
+                self.approach = Sequence("start pose", back_to(self.start_pose))
                 self.approach.start(now)
             if self.approach is not None and self.approach.status == "running":
                 cmd = self.approach.tick(health, now)
                 if self.approach.status == "failed":
                     self.status = "failed"
-                    self.reason = f"moving to start i={self.start_i}: {self.approach.reason}"
+                    self.reason = f"moving to start {self._pose_text()}: {self.approach.reason}"
                     return REST
                 if self.approach.status == "running":
-                    self.reason = f"{self.name}: to start pose, {self.approach.reason}"
+                    self.reason = f"{self.name}: to start {self._pose_text()}, {self.approach.reason}"
                     return cmd
+            if self.gate is not None and not self.gate():
+                self.reason = f"{self.name}: in position, waiting for the other robots"
+                return REST
             self.t0 = now
         if not health.active(now):
             self.status = "failed"
@@ -107,3 +118,10 @@ class Dance(Behavior):
             return REST
         self.reason = f"{self.name} {elapsed:.1f} / {self.duration:.1f} s"
         return command_at(self.steps, elapsed)
+
+    def _off_pose(self, health) -> bool:
+        now_at = {"h": health.lower_deg, "i": health.upper_deg}
+        return any(abs(now_at[letter] - target) > START_WINDOW for letter, target in self.start_pose.items())
+
+    def _pose_text(self) -> str:
+        return " ".join(f"{letter}={target}" for letter, target in self.start_pose.items())

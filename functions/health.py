@@ -5,8 +5,16 @@ from dataclasses import dataclass
 
 # $2001 ... d<battery> e<heading> f<pitch> g<roll> h<lower arm> i<upper arm> j ...
 # Pitch and roll read 006 / -19 (sign + 2 digits when negative), logs from 2026-11-23.
+# The header's last digit differs by robot: $2001 from 1387 and 1365, $2000 from 2445.
+HEADER_RE = re.compile(rb"\$200\d")
 TELEM_RE = re.compile(
-    rb"\$2001.*?d(?P<d>-?\d+)e(?P<e>-?\d+)f(?P<f>-?\d+)g(?P<g>-?\d+)h(?P<h>-?\d+)i(?P<i>-?\d+)j")
+    HEADER_RE.pattern + rb".*?d(?P<d>-?\d+)e(?P<e>-?\d+)f(?P<f>-?\d+)g(?P<g>-?\d+)h(?P<h>-?\d+)i(?P<i>-?\d+)j")
+
+
+def telemetry_line(line: bytes) -> bytes | None:
+    """The telemetry frame in one received line, from its $200x header on, or None."""
+    m = HEADER_RE.search(line)
+    return line[m.start():] if m else None
 STALE_S = 2.0
 
 

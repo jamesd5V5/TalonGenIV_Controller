@@ -354,7 +354,7 @@ class Studio:
         """All layers together, from the start pose. Nothing is recorded or changed."""
         self._to_keys()
         parts = self._reset_parts() if self.mode == "between" else []      # touch-up: already there
-        self.show = Dance("preview", merge(self.layers), start_i=None, band=SENSOR_BAND)
+        self.show = Dance("preview", merge(self.layers), start=None, band=SENSOR_BAND)
         self.preview = Sequence("preview", parts + [self.show])
         if not self.executive.start(self.preview, now, health):
             return f"preview refused: {self.executive.reason}"
@@ -366,7 +366,7 @@ class Studio:
         parts = []
         back = reverse_drive(self.played)
         if back:
-            parts.append(Dance("drive back", back, start_i=None))
+            parts.append(Dance("drive back", back, start=None))
         parts += back_to(self.start_pose)
         self.played = []
         return parts

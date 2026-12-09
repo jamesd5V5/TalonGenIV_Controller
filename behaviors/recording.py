@@ -114,7 +114,7 @@ def replay(name: str, steps: list, start: dict | None = None):
     """A Dance of the steps. If they move the arm and the start pose is known, the arm first goes
     back to it (lower arm, then upper: i is relative to the lower arm), so it looks the same every
     time. Drive has no position sensor: where the robot stands is up to the operator."""
-    dance = Dance(PREFIX + name, steps, start_i=None, band=SENSOR_BAND)
+    dance = Dance(PREFIX + name, steps, start=None, band=SENSOR_BAND)
     if not dance.uses_arm or not start:
         return dance
     from behaviors.arm_to import back_to        # arm_to -> dances -> here: import late

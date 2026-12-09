@@ -37,7 +37,7 @@ from behaviors import all_routines, recording
 from behaviors.layering import Studio
 from behaviors.keyboard import CONTROLS, Keyboard, read_keys
 from executive import Executive
-from functions.health import summary
+from functions.health import summary, telemetry_line
 from link.frame import END_REST_FRAMES, PERIOD_S, PROVEN_AXES, Command
 from link.robot import RadioLink
 from telemetry.common import LOG_DIR
@@ -203,9 +203,9 @@ def run_hub(args) -> None:
                     line_buf += data
                     while b"\n" in line_buf:
                         one, _, line_buf = line_buf.partition(b"\n")
-                        start = one.find(b"$2001")
-                        if start >= 0:
-                            to_window.put(("frame", one[start:]))
+                        frame = telemetry_line(one)
+                        if frame is not None:
+                            to_window.put(("frame", frame))
                     if len(line_buf) > 1024:
                         line_buf = b""
 

@@ -90,6 +90,38 @@ class FleetTests(unittest.TestCase):
         self.assertIn("1387: OCU override: routine cancelled, laptop waits", notes)
         self.assertEqual(self.running(), {"1387": "OCU", "2445": "wave", "1365": "nothing"})
 
+    def test_robots_wait_for_each_other_then_dance_together(self):
+        self.robots[1].port.upper = 40          # 2445 far from the start pose: its arm moves up first
+        self.tick(0.5)
+        self.fleet.run("wave", ["1387", "2445"], self.clock.now)
+        dances = {r.name: r.executive.behavior for r in self.robots[:2]}
+        self.tick(1.0)
+        self.assertIsNone(dances["1387"].t0)    # in position, holding at rest
+        self.assertIn("waiting for the other robots", dances["1387"].reason)
+        self.assertEqual(self.robots[0].health.upper_deg, 80)
+        notes = self.tick(20.0)
+        self.assertIn("1387: in position, starting together", notes)
+        self.assertIn("2445: in position, starting together", notes)
+        self.assertIsNotNone(dances["1387"].t0)
+        self.assertEqual(dances["1387"].t0, dances["2445"].t0)     # the same tick
+        self.assertEqual(self.running()["1387"], "nothing")         # both finished
+
+    def test_a_stopped_robot_is_not_waited_for(self):
+        self.robots[1].port.upper = 40
+        self.tick(0.5)
+        self.fleet.run("wave", ["1387", "2445"], self.clock.now)
+        wave = self.robots[0].executive.behavior
+        self.tick(0.5)
+        self.fleet.stop(["2445"])
+        self.tick(0.5)
+        self.assertIsNotNone(wave.t0)
+
+    def test_one_robot_does_not_wait(self):
+        self.tick(0.5)
+        self.fleet.run("wave", ["1387"], self.clock.now)
+        self.tick(0.3)
+        self.assertIsNotNone(self.robots[0].executive.behavior.t0)
+
     def test_no_telemetry_is_not_linked(self):
         silent = Robot("9999", SimRobot(clock=self.clock))
         silent.port.read = lambda: b""

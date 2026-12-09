@@ -5,14 +5,16 @@ fleet.json names every robot and where its bytes go, the port of its OCU's ESP32
 
 Every Robot keeps its own RadioLink and Executive, so each one still has its own tilt guard and its
 own OCU override. The Fleet only hands out work: run("wave", ["1387", "2445"]) starts a fresh wave on
-each named robot in the same 110 ms tick, so they move together. A robot that refuses (tilted, no
-telemetry, OCU in charge) says why, and the others go on.
+each named robot in the same 110 ms tick. Each robot gets into its start pose at its own pace, then
+a StartGate holds it at rest until all are in position, and the timed part starts on the same tick
+everywhere. A robot that refuses (tilted, no telemetry, OCU in charge) says why, and the others go on.
 """
 
 import json
 from pathlib import Path
 
 from executive import Executive
+from functions.health import telemetry_line
 from link.frame import Command
 from link.robot import RadioLink
 
@@ -35,7 +37,7 @@ class Robot:
         self.port = port
         self.link = RadioLink(port.write)
         self.executive = Executive()
-        self.frames = []        # $2001 telemetry lines that arrived in the last step, for the LCD
+        self.frames = []        # $200x telemetry lines that arrived in the last step, for the LCD
         self._lines = b""
         self._last_reason = ""
 
@@ -89,17 +91,54 @@ class Robot:
         *whole, self._lines = self._lines.split(b"\n")
         if len(self._lines) > 1024:
             self._lines = b""
-        return [line[line.find(b"$2001"):] for line in whole if b"$2001" in line]
+        return [frame for frame in map(telemetry_line, whole) if frame is not None]
+
+
+class StartGate:
+    """One fleet run: each robot calls its ticket every tick once it is in position, and all are let
+    go on the same tick, when every robot still running the routine has arrived. A robot that
+    refused, failed or was stopped is not waited for."""
+
+    def __init__(self):
+        self.members = {}       # robot name -> the behavior it was given
+        self.arrived = set()
+        self.open = False
+
+    def ticket(self, name: str, behavior):
+        self.members[name] = behavior
+
+        def ready() -> bool:
+            self.arrived.add(name)
+            return self.open
+        return ready
+
+    def update(self, robots: dict) -> list[str]:
+        """Once per tick, before any robot steps, so all see the same answer this tick.
+        Returns the robots it lets go, the tick it opens."""
+        still = {name for name, b in self.members.items() if robots[name].executive.behavior is b}
+        self.open = still <= self.arrived
+        return sorted(still) if self.open else []
 
 
 class Fleet:
     def __init__(self, robots: list[Robot], routines: dict):
         self.robots = {robot.name: robot for robot in robots}
         self.routines = routines
+        self.gates = []         # runs still waiting for robots to get into position
 
     def run(self, routine: str, names, now: float) -> list[str]:
-        """Start a fresh copy of the routine on each named robot, this tick."""
-        return [f"{name}: {self.robots[name].start(self.routines[routine](), now)}" for name in names]
+        """Start a fresh copy of the routine on each named robot, this tick. With two or more, the
+        timed part waits until all of them are in position."""
+        gate = StartGate() if len(names) > 1 else None
+        notes = []
+        for name in names:
+            behavior = self.routines[routine]()
+            if gate is not None:
+                behavior.sync(gate.ticket(name, behavior))
+            notes.append(f"{name}: {self.robots[name].start(behavior, now)}")
+        if gate is not None:
+            self.gates.append(gate)
+        return notes
 
     def stop(self, names, why: str = "Stop button") -> None:
         for name in names:
@@ -107,4 +146,8 @@ class Fleet:
 
     def step(self, i: int, t: float, now: float) -> list[str]:
         """Tick every robot once. Notes come back as "<name>: <note>"."""
-        return [f"{name}: {note}" for name, robot in self.robots.items() for note in robot.step(i, t, now)]
+        notes = []
+        for gate in self.gates:
+            notes += [f"{name}: in position, starting together" for name in gate.update(self.robots)]
+        self.gates = [gate for gate in self.gates if not gate.open]
+        return notes + [f"{name}: {note}" for name, robot in self.robots.items() for note in robot.step(i, t, now)]

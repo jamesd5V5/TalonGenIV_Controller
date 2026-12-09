@@ -28,7 +28,8 @@ The LCD window with controls under it:
   upper arm (I/K), wrist and camera (O/L). The OCU has one arm dial; here each arm joint has its own. Five steps, every group starts at the middle each time. Shift never moves anything.
 - **Hold limit:** 10 s on any one key (a stuck-key guard); then that control rests until you let go.
 - **Dropdown + Run** runs one routine once, then the keys drive again:
-  - dances: wave, nod, salute (open loop, timed; each first moves the arm to i=80 with "arm to")
+  - dances: wave, nod, salute (open loop, timed; each first sets the start pose, lower arm h=76
+    then upper arm i=80, closed loop on telemetry)
   - upper arm to i=40 / i=90 (closed loop on the elbow angle; stops if the arm isn't moving)
   - face north / turn around (timed turn pulses, judged on a steady compass; ~5 s per try)
   - taught: <name> (your own recordings, see Record below)
@@ -88,6 +89,9 @@ A file names the robots instead: robot id -> COM port, or `"sim"` for a simulate
   who is in charge, and the telemetry line.
 - **All / None** selects robots. **Run** starts the dropdown's routine on every selected robot in the
   same 110 ms tick. Run "wave" on 1387 and 2445, then "nod" on 1365: each robot runs its own.
+  Dances and taught recordings move together: each robot gets into the start pose at its own
+  pace and holds still ("in position, waiting for the other robots") until all are ready, then
+  they start on the same tick. A robot that refuses or is stopped is not waited for.
 - Every robot keeps its own executive: a tilted robot refuses and says why while the others go, and
   an OCU stick cancels only that robot's routine.
 - **Stop** cancels the selected robots' routines; **Stop all** (or Space) cancels every robot's.

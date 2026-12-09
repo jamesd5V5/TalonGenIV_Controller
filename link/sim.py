@@ -20,7 +20,7 @@ TIPPED_ROLL = 25
 
 
 class SimRobot:
-    def __init__(self, heading: float = 0, lower: float = 52, upper: float = 80, clock=time.perf_counter):
+    def __init__(self, heading: float = 0, lower: float = 76, upper: float = 80, clock=time.perf_counter):
         self.clock = clock
         self.heading, self.lower, self.upper = float(heading), float(lower), float(upper)
         self.roll = 0

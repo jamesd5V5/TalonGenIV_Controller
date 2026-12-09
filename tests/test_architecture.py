@@ -7,7 +7,7 @@ from behaviors import ROUTINES
 from behaviors.dances import I_MAX, Dance
 from link.packet import arm_payload, build_cycle, split_packets
 from executive import Executive
-from link.frame import Command, build_radio_frame
+from link.frame import PROVEN_AXES, Command, build_radio_frame
 from link.robot import RadioLink
 from functions.health import Health
 
@@ -34,7 +34,7 @@ CAPTURED_DRIVE_BACK = bytes.fromhex(
 def healthy(now: float, upper: int = 80, heading: int = 90, pitch: int = 0, roll: int = 0,
             frame: int | None = None) -> Health:
     """A fresh, active reading. frame defaults to a new frame number per call time."""
-    return Health(battery="289", heading=heading, pitch=pitch, roll=roll, lower_deg=52, upper_deg=upper,
+    return Health(battery="289", heading=heading, pitch=pitch, roll=roll, lower_deg=76, upper_deg=upper,
                   at=now, frames=int(now * 10) if frame is None else frame)
 
 
@@ -93,6 +93,12 @@ class HealthAndOverrideTests(unittest.TestCase):
         self.assertTrue(link.health.active(1.0))
         link.feed(b"$2001a0b00007c00000d000e010f000g000h040i010j000\r\n", now=2.0)
         self.assertFalse(link.health.active(2.0))
+
+    def test_header_2000_from_robot_2445(self):
+        link = RadioLink(lambda blob: None)
+        link.feed(b"$2000a0b00000c00000d300e238f-01g000h076i0089j00007928k00\r\n", now=1.0)
+        self.assertEqual((link.health.battery, link.health.heading, link.health.upper_deg), ("300", 238, 89))
+        self.assertTrue(link.health.active(1.0))
 
 
 class BehaviorTests(unittest.TestCase):
@@ -230,7 +236,8 @@ class HubTests(unittest.TestCase):
     def test_every_dance_uses_only_proven_axes(self):
         from behaviors.dances import DANCES
         for name in DANCES:
-            self.assertEqual(Dance(name).needs_axes, frozenset({"K"}), name)
+            self.assertEqual(Dance(name).needs_axes, frozenset({"J", "K"}), name)   # J: start pose
+            self.assertLessEqual(Dance(name).needs_axes, PROVEN_AXES, name)
 
 
 class KeyboardTests(unittest.TestCase):
