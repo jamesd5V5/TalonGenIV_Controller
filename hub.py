@@ -39,6 +39,7 @@ from behaviors.keyboard import CONTROLS, Keyboard, read_keys
 from executive import Executive
 from functions.health import summary, telemetry_line
 from link.frame import END_REST_FRAMES, PERIOD_S, PROVEN_AXES, Command
+from link.port import STALL_HELP, WRITE_TIMEOUT_S, GuardedWrite
 from link.robot import RadioLink
 from telemetry.common import LOG_DIR
 
@@ -127,12 +128,14 @@ def run_hub(args) -> None:
 
     ser = serial.Serial()
     ser.port, ser.baudrate, ser.timeout = args.port, args.baud, 0.05
+    ser.write_timeout = WRITE_TIMEOUT_S
     ser.dtr = False   # no auto-reset of an ESP32 on USB
     ser.rts = False
     ser.open()
     ser.reset_input_buffer()
 
-    link = RadioLink(ser.write)
+    writer = GuardedWrite(ser.write)
+    link = RadioLink(writer)
     studio = Studio(executive, keyboard)
     routines = all_routines()
     rx_q: queue.Queue = queue.Queue()        # serial reader -> loop
@@ -166,6 +169,7 @@ def run_hub(args) -> None:
         last_cmd = None
         last_reason = ""
         line_buf = b""
+        stall_said = None
         try:
             while not quit_req.is_set():
                 target = t0 + i * PERIOD_S
@@ -253,6 +257,9 @@ def run_hub(args) -> None:
                     note(t, said)
                 cmd = executive.command(link.health, now)
                 link.write_cycle(cmd, i, t, boot=True)
+                if writer.stalled() and (stall_said is None or t - stall_said > 5.0):
+                    stall_said = t
+                    note(t, STALL_HELP)
                 studio.after_command(cmd, now)
                 if cmd != last_cmd:
                     logw(f"{t:8.3f} TX {describe(cmd)} ({executive.in_charge()})\n")
@@ -269,6 +276,7 @@ def run_hub(args) -> None:
                 i += 1
         finally:
             print("\nStopping: sending rest frames.")
+            writer.always_try()
             try:
                 for n in range(END_REST_FRAMES):
                     link.write_cycle(Command(), i + n, 0.0, boot=False)

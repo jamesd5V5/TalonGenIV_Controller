@@ -18,12 +18,13 @@ import time
 from dataclasses import asdict, fields
 from pathlib import Path
 
-from behaviors.dances import SENSOR_BAND, Dance
+from behaviors.dances import FOLD_LIMIT, REPLAY_BAND, Dance
 from link.frame import Command
 
 RECORDINGS_DIR = Path(__file__).resolve().parent.parent / "recordings"
 MAX_RECORD_S = 120.0
 PREFIX = "taught: "
+START_MARGIN = 10     # a replay starts at least this far below the fold limit
 _DEFAULTS = asdict(Command())
 
 
@@ -114,9 +115,11 @@ def replay(name: str, steps: list, start: dict | None = None):
     """A Dance of the steps. If they move the arm and the start pose is known, the arm first goes
     back to it (lower arm, then upper: i is relative to the lower arm), so it looks the same every
     time. Drive has no position sensor: where the robot stands is up to the operator."""
-    dance = Dance(PREFIX + name, steps, start=None, band=SENSOR_BAND)
+    dance = Dance(PREFIX + name, steps, start=None, band=REPLAY_BAND)
     if not dance.uses_arm or not start:
         return dance
     from behaviors.arm_to import back_to        # arm_to -> dances -> here: import late
     from behaviors.sequence import Sequence
+    if start.get("i", 0) > FOLD_LIMIT - START_MARGIN:     # taught more folded than a replay may go
+        start = {**start, "i": FOLD_LIMIT - START_MARGIN}
     return Sequence(PREFIX + name, back_to(start) + [dance])

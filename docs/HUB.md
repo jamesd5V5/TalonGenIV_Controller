@@ -85,16 +85,21 @@ A file names the robots instead: robot id -> COM port, or `"sim"` for a simulate
 { "1387": "COM7", "2445": "sim", "1365": "sim" }
 ```
 
-- One panel per robot: tick box, LCD, link state (`linked`, `OCU has the radio`, `no telemetry`),
-  who is in charge, and the telemetry line.
-- **All / None** selects robots. **Run** starts the dropdown's routine on every selected robot in the
-  same 110 ms tick. Run "wave" on 1387 and 2445, then "nod" on 1365: each robot runs its own.
-  Dances and taught recordings move together: each robot gets into the start pose at its own
-  pace and holds still ("in position, waiting for the other robots") until all are ready, then
-  they start on the same tick. A robot that refuses or is stopped is not waited for.
+- One panel per robot: tick box, its own routine dropdown, LCD, link state (`linked`,
+  `OCU has the radio`, `no telemetry`), who is in charge, and the telemetry line.
+- **All / None** selects robots. The bar's dropdown sets every selected robot's dropdown at once;
+  then change any robot's own: wave on 1387, nod on 2445, salute on 1365.
+- **Get ready** starts each selected robot's routine: each gets into its start pose at its own pace
+  and holds still there. The button counts them in (`Getting ready 1/3`) and turns into a green
+  **Start** when every one is in position. **Start** (or Enter) lets them all go on the same tick,
+  then the button is Get ready again. A routine that goes to a goal (arm to an angle, a heading)
+  has no start pose to hold and goes at Get ready. A robot that refuses or is stopped is not
+  waited for.
 - Every robot keeps its own executive: a tilted robot refuses and says why while the others go, and
   an OCU stick cancels only that robot's routine.
 - **Stop** cancels the selected robots' routines; **Stop all** (or Space) cancels every robot's.
 - **Tip** (simulated robots only) leans it past the tilt limit, to show the guard refusing.
 - The fleet hub runs routines; driving by keyboard and recording stay in the single-robot hub.
 - Logged to `logs/fleet_<date>_<time>.log`. Closing the window sends rest to every robot.
+- If a robot's Bluetooth link stalls, the hub says so ("Bluetooth stalled: ...") and skips that
+  cycle instead of freezing; Stop and closing the window keep working (both hubs).

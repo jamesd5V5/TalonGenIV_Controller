@@ -3,9 +3,13 @@
     python cli.py fleet                 every robot paired over Bluetooth (OCU-<id>), found by itself
     python cli.py fleet fleet.json      the robots a file names (COM ports, or "sim" for simulated)
 
-    one panel per robot   tick box to select it, its LCD, its link state, who is in charge of it
+    one panel per robot   tick box to select it, its own routine dropdown, its LCD, its link state,
+                          who is in charge of it
     All / None            select every robot, or none
-    dropdown + Run        start the routine on every selected robot, in the same tick
+    bar dropdown          sets every selected robot's dropdown to that routine
+    Get ready             each selected robot starts its routine and gets into its start pose, then
+                          holds there. When every one is in position the button becomes Start
+    Start (or Enter)      they all go on the same tick
     Stop                  cancel the selected robots' routines;  Stop all (or Space) cancels every robot's
     Tip                   simulated robots only: lean past the tilt limit, to watch the guard refuse
 
@@ -69,7 +73,7 @@ def run_fleet(args) -> None:
     log = open(log_path, "w", encoding="utf-8")
     log.write(f"# fleet {ports}, started {datetime.now():%Y-%m-%d %H:%M:%S}\n")
 
-    requests: queue.Queue = queue.Queue()    # window -> loop: ("run", routine, names), ("stop", names), ("tip", name)
+    requests: queue.Queue = queue.Queue()    # window -> loop: ("run", {name: routine}, n), ("go", n), ("stop", names), ("tip", name)
     to_window: queue.Queue = queue.Queue()   # loop -> window: ("frame", name, line), ("state", name, ...), ("note", text)
     quit_req = threading.Event()
     driver_done = threading.Event()
@@ -83,6 +87,7 @@ def run_fleet(args) -> None:
     def driver():
         t0 = time.perf_counter()
         i = 0
+        handled = 0     # the last Get ready / Start the loop has acted on (the window's count)
         try:
             while not quit_req.is_set():
                 target = t0 + i * PERIOD_S
@@ -98,9 +103,13 @@ def run_fleet(args) -> None:
                         kind, *what = requests.get_nowait()
                     except queue.Empty:
                         break
+                    if kind in ("run", "go"):
+                        handled = max(handled, what.pop())
                     if kind == "run":
-                        routine, names = what
-                        for text in fleet.run(routine, names, now):
+                        for text in fleet.run_each(what[0], now, hold=True):
+                            note(t, text)
+                    elif kind == "go":
+                        for text in fleet.go():
                             note(t, text)
                     elif kind == "stop":
                         fleet.stop(what[0])
@@ -115,9 +124,12 @@ def run_fleet(args) -> None:
                         to_window.put(("frame", name, line))
                     to_window.put(("state", name, robot.state(now), robot.executive.in_charge(),
                                    summary(robot.health, now)))
+                to_window.put(("ready", fleet.readiness(), handled))
                 i += 1
         finally:
             print("\nStopping: sending rest frames to every robot.")
+            for robot in fleet.robots.values():
+                getattr(robot.port, "always_try", lambda: None)()      # a simulated robot has none
             try:
                 for n in range(END_REST_FRAMES):
                     for robot in fleet.robots.values():
@@ -133,7 +145,20 @@ def run_fleet(args) -> None:
     grid = tk.Frame(root, bg="#111")
     grid.pack(padx=6, pady=6)
 
-    selected, lcds, state_labels, charge_labels, line_labels = {}, {}, {}, {}, {}
+    names = list(fleet.routines)
+    blocked = {name: Executive.check(fleet.routines[name]()) for name in names}
+    runnable = [n for n in names if not blocked[n]]
+    first = runnable[0] if runnable else names[0]
+
+    def routine_menu(parent, var, width):
+        menu = tk.OptionMenu(parent, var, *names)
+        menu.configure(takefocus=0, width=width, anchor="w")
+        for idx, name in enumerate(names):
+            if blocked[name]:
+                menu["menu"].entryconfigure(idx, state="disabled", label=f"{name}  ({blocked[name]})")
+        return menu
+
+    selected, routine_of, lcds, state_labels, charge_labels, line_labels = {}, {}, {}, {}, {}, {}
     for idx, (name, port) in enumerate(ports.items()):
         panel = tk.Frame(grid, bg="#111", highlightthickness=1, highlightbackground="#333")
         panel.grid(row=idx // PANELS_PER_ROW, column=idx % PANELS_PER_ROW, padx=4, pady=4, sticky="n")
@@ -146,6 +171,8 @@ def run_fleet(args) -> None:
         if port == SIM:
             tk.Button(head, text="Tip", width=5, takefocus=0,
                       command=lambda n=name: requests.put(("tip", n))).pack(side="right")
+        routine_of[name] = tk.StringVar(value=first)
+        routine_menu(panel, routine_of[name], 22).pack(fill="x", padx=8, pady=(2, 2))
         lcds[name] = lcd = _lcd(panel)
         state_labels[name] = tk.Label(panel, font=("Consolas", 10, "bold"), bg="#111", anchor="w")
         charge_labels[name] = tk.Label(panel, font=("Consolas", 9), fg="#ffd27a", bg="#111", anchor="w")
@@ -165,18 +192,41 @@ def run_fleet(args) -> None:
     bar.pack(fill="x", padx=12, pady=(0, 6))
     tk.Button(bar, text="All", width=5, takefocus=0, command=lambda: select_all(True)).pack(side="left")
     tk.Button(bar, text="None", width=5, takefocus=0, command=lambda: select_all(False)).pack(side="left", padx=(4, 12))
-    names = list(fleet.routines)
-    runnable = [n for n in names if not Executive.check(fleet.routines[n]())]
-    choice = tk.StringVar(value=runnable[0] if runnable else names[0])
-    menu = tk.OptionMenu(bar, choice, *names)
-    menu.configure(takefocus=0, width=24, anchor="w")
-    for idx, name in enumerate(names):
-        why = Executive.check(fleet.routines[name]())
-        if why:
-            menu["menu"].entryconfigure(idx, state="disabled", label=f"{name}  ({why})")
-    menu.pack(side="left")
-    tk.Button(bar, text="Run", width=8, takefocus=0,
-              command=lambda: requests.put(("run", choice.get(), chosen()))).pack(side="left", padx=6)
+    choice = tk.StringVar(value=first)
+
+    def set_selected(*_):       # the bar's dropdown sets every selected robot's
+        for name in chosen():
+            routine_of[name].set(choice.get())
+    choice.trace_add("write", set_selected)
+    tk.Label(bar, text="selected:", fg="#bbb", bg="#111").pack(side="left")
+    routine_menu(bar, choice, 24).pack(side="left")
+
+    def get_ready():
+        sent[0] += 1
+        requests.put(("run", {n: routine_of[n].get() for n in chosen()}, sent[0]))
+        show_ready(None, waiting=True)
+
+    def start(*_):
+        if go_button.cget("text") == "Start" and go_button.cget("state") == "normal":
+            sent[0] += 1
+            requests.put(("go", sent[0]))
+            show_ready(None, waiting=True)
+
+    def show_ready(ready, waiting=False):
+        """One button: Get ready; Getting ready k/n while they move; Start when all are in position."""
+        if waiting:     # a click is on its way to the loop: no second click until it answers
+            go_button.configure(state="disabled")
+            shown_ready[0] = False      # redraw on the loop's next answer, even if it is the same
+        elif ready is None:
+            go_button.configure(text="Get ready", command=get_ready, state="normal", bg=idle_bg)
+        elif ready[0] < ready[1]:
+            go_button.configure(text=f"Getting ready {ready[0]}/{ready[1]}", state="disabled", bg=idle_bg)
+        else:
+            go_button.configure(text="Start", command=start, state="normal", bg="#7dff9a")
+    go_button = tk.Button(bar, text="Get ready", width=16, takefocus=0, command=get_ready)
+    go_button.pack(side="left", padx=6)
+    idle_bg = go_button.cget("bg")
+    root.bind("<Return>", start)
     tk.Button(bar, text="Stop", width=8, takefocus=0,
               command=lambda: requests.put(("stop", chosen()))).pack(side="left")
     stop_all = lambda *_: requests.put(("stop", list(fleet.robots)))
@@ -186,6 +236,8 @@ def run_fleet(args) -> None:
     notes_label = tk.Label(root, font=("Consolas", 9), fg="#bbb", bg="#111", anchor="w", justify="left")
     notes_label.pack(fill="x", padx=12, pady=(0, 10))
     recent = [f"log {log_path.name}"]
+    shown_ready = [False]       # the readiness the button shows (False: none yet)
+    sent = [0]                  # Get ready / Start clicks sent to the loop
 
     def poll():
         while True:
@@ -195,6 +247,12 @@ def run_fleet(args) -> None:
                 break
             if kind == "frame":
                 lcds[val[0]].on_frame(val[1])
+            elif kind == "ready":
+                if val[1] < sent[0]:
+                    continue        # sent before the loop saw the last click: keep the button disabled
+                if val[0] != shown_ready[0]:
+                    shown_ready[0] = val[0]
+                    show_ready(val[0])
             elif kind == "note":
                 recent.append(val[0])
                 del recent[:-NOTES_SHOWN]

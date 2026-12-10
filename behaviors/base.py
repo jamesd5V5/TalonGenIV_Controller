@@ -5,6 +5,7 @@ needs_telemetry  telemetry fields the behavior reads (h, i, d, e), via functions
 limits           telemetry bands that stop the behavior, e.g. {"i": (25, 110)}
 status           idle, running, done, cancelled, or failed
 gate             set by sync(): a timed behavior asks it before its first timed step (fleet.py)
+timed            it has a timed part (a dance, a recording), so it can start in sync with others
 """
 
 
@@ -14,6 +15,7 @@ class Behavior:
     needs_telemetry = frozenset()
     limits = {}
     gate = None
+    timed = False
 
     def __init__(self):
         self.status = "idle"

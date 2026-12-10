@@ -106,5 +106,24 @@ class ReplayTests(unittest.TestCase):
         self.assertEqual(sent[0].k, 67)            # straight in: no move to i=80 first
 
 
+class ReplayBandTests(unittest.TestCase):
+    def test_a_raised_arm_below_zero_is_allowed_but_a_fold_stops(self):
+        """2026-12-09: a taught spin raised the arm to i=-7 and a 0 limit cut it off."""
+        steps = [(1.0, Command(x=183, k=37))]           # turning, arm up
+        for upper, status in ((-7, "done"), (145, "failed")):
+            behavior = recording.replay("spin", steps)
+            behavior.start(0.0)
+            t = 0.0
+            while behavior.status == "running" and t < 3.0:
+                behavior.tick(healthy(t, upper=upper), t)
+                t += TICK
+            self.assertEqual(behavior.status, status, upper)
+
+
+    def test_a_start_pose_past_the_fold_limit_starts_just_below_it(self):
+        from behaviors.dances import FOLD_LIMIT
+        seq = recording.replay("folded", [(1.0, Command(k=37))], {"h": 90, "i": 145})
+        self.assertEqual(seq.parts[-2].target, FOLD_LIMIT - recording.START_MARGIN)
+
 if __name__ == "__main__":
     unittest.main()

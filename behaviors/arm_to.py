@@ -28,7 +28,9 @@ TOLERANCE = 5         # done when within this many degrees, after settling
 LEAD = 6              # stop this early while moving
 SETTLE_S = 0.8        # rest this long, then wait for a new frame, before judging
 MAX_NUDGES = 4
-STALL_S = 1.5         # moving this long with the angle changing < 2 degrees: the joint isn't moving
+STALL_S = 3.0         # moving this long with the angle changing < 2 degrees: the joint isn't moving
+# (was 1.5 s: on 2026-12-09 robot 1365's telemetry came in lumps, gaps of ~1 s, and a joint that was
+# moving read as stuck)
 TIMEOUT_S = 25.0
 
 # axis -> (joint name, telemetry letter, Health field, command field, sign, rate guess deg/s)

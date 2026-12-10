@@ -15,6 +15,7 @@ class Sequence(Behavior):
         self.parts = [p for p in parts if p is not None]
         self.needs_axes = frozenset().union(*(p.needs_axes for p in self.parts))
         self.needs_telemetry = frozenset().union(*(p.needs_telemetry for p in self.parts))
+        self.timed = any(p.timed for p in self.parts)
 
     def start(self, now: float) -> None:
         super().start(now)

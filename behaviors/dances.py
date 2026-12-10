@@ -22,6 +22,11 @@ I_MAX = 110
 # A taught recording only repeats what the operator did by hand: any angle the sensor reports.
 # (2026-12-04: the operator often starts with the upper arm at i=125..140, above the dance band.)
 SENSOR_BAND = (0, 180)
+# A replay is open loop, so a robot whose arm runs faster than the one it was taught on can fold in
+# on itself (high i = folded; 1387 jammed at i=147 on 2026-12-09): stop short of that. No lower
+# limit: with the arm raised high, i reads below 0 (a taught spin went to i=-7, as recorded).
+FOLD_LIMIT = 140
+REPLAY_BAND = (-180, FOLD_LIMIT)
 
 START_I = 80          # the dances' starting pose: wave dips ~45 degrees, back up to here
 START_H = 76          # lower arm: where the robots sat on 2026-12-08, mid-travel (h reads 52..109)
@@ -52,6 +57,8 @@ class Dance(Behavior):
     """Timed steps. If they move the arm (J or K): the i band applies, and with a start pose
     ({"h": .., "i": ..}) the arm first goes there. A dance that only drives or turns ignores the arm.
     start=None: start from wherever the arm is (a taught recording sets its own pose first)."""
+
+    timed = True
 
     def __init__(self, name: str, steps=None, start: dict | None = START_POSE,
                  band: tuple = (I_MIN, I_MAX)):
@@ -99,7 +106,7 @@ class Dance(Behavior):
                     self.reason = f"{self.name}: to start {self._pose_text()}, {self.approach.reason}"
                     return cmd
             if self.gate is not None and not self.gate():
-                self.reason = f"{self.name}: in position, waiting for the other robots"
+                self.reason = f"{self.name}: in position, {getattr(self.gate, 'why', 'waiting')}"
                 return REST
             self.t0 = now
         if not health.active(now):

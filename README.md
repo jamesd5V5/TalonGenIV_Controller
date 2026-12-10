@@ -60,7 +60,7 @@ operator's stick wins even if the laptop program hangs.
 cli.py                 every command runs through here
 hub.py                 the hub: one robot, LCD window + the 110 ms loop (read, decide, write)
 fleet.py               many robots: one Robot (port + RadioLink + Executive) each
-fleet_hub.py           the fleet hub: every robot on one screen, select all or some, Run / Stop
+fleet_hub.py           the fleet hub: every robot on one screen, select all or some, Get ready / Start / Stop
 executive.py           who is in charge of a robot, tick by tick
 fleet.json             a saved fleet: robot name -> its OCU's ESP32 port, or "sim" (optional)
 behaviors/

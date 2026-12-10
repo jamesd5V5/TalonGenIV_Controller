@@ -122,6 +122,62 @@ class FleetTests(unittest.TestCase):
         self.tick(0.3)
         self.assertIsNotNone(self.robots[0].executive.behavior.t0)
 
+    def test_each_robot_its_own_dance_starting_together(self):
+        self.tick(0.5)
+        notes = self.fleet.run_each({"1387": "wave", "2445": "nod", "1365": "salute"}, self.clock.now)
+        self.assertEqual(notes, ["1387: run wave", "2445: run nod", "1365: run salute"])
+        dances = {r.name: r.executive.behavior for r in self.robots}
+        self.tick(0.5)
+        self.assertEqual(len({d.t0 for d in dances.values()}), 1)        # the same tick
+
+    def test_a_goal_routine_is_not_waited_for(self):
+        self.tick(0.5)
+        self.fleet.run_each({"1387": "wave", "2445": "upper arm to i=40"}, self.clock.now)
+        self.tick(0.5)
+        self.assertIsNotNone(self.robots[0].executive.behavior.t0)
+
+    def test_get_ready_holds_until_start(self):
+        self.robots[1].port.upper = 40          # 2445 has to move its arm first
+        self.tick(0.5)
+        self.fleet.run_each({"1387": "wave", "2445": "nod"}, self.clock.now, hold=True)
+        dances = {r.name: r.executive.behavior for r in self.robots[:2]}
+        self.assertEqual(self.fleet.readiness(), (0, 2))
+        self.tick(0.5)
+        self.assertEqual(self.fleet.readiness(), (1, 2))      # 1387 in position, 2445 moving
+        self.tick(20.0)
+        self.assertEqual(self.fleet.readiness(), (2, 2))      # all in position: the hub shows Start
+        self.assertIsNone(dances["1387"].t0)                  # and nobody has started
+        self.assertIn("waiting for Start", dances["1387"].reason)
+        self.assertEqual(self.fleet.go(), ["Start"])
+        notes = self.tick()
+        self.assertIn("1387: in position, starting together", notes)
+        self.assertEqual(dances["1387"].t0, dances["2445"].t0)
+        self.assertIsNone(self.fleet.readiness())             # back to Get ready
+
+    def test_get_ready_holds_a_single_robot_too(self):
+        self.tick(0.5)
+        self.fleet.run("wave", ["1387"], self.clock.now, hold=True)
+        self.tick(2.0)
+        self.assertIsNone(self.robots[0].executive.behavior.t0)
+        self.assertEqual(self.fleet.readiness(), (1, 1))
+        self.fleet.go()
+        self.tick()
+        self.assertIsNotNone(self.robots[0].executive.behavior.t0)
+
+    def test_stopping_everyone_while_held_ends_the_hold(self):
+        self.tick(0.5)
+        self.fleet.run("wave", ["1387", "2445"], self.clock.now, hold=True)
+        self.tick(1.0)
+        self.fleet.stop(["1387", "2445"])
+        self.tick()
+        self.assertIsNone(self.fleet.readiness())
+        self.assertEqual(self.fleet.gates, [])
+
+    def test_a_goal_routine_does_not_hold(self):
+        self.tick(0.5)
+        self.fleet.run("upper arm to i=40", ["1387"], self.clock.now, hold=True)
+        self.assertIsNone(self.fleet.readiness())
+
     def test_no_telemetry_is_not_linked(self):
         silent = Robot("9999", SimRobot(clock=self.clock))
         silent.port.read = lambda: b""
